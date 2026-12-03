@@ -265,3 +265,13 @@ availability or microphone/playback behavior on hardware.
 
 The sanitized companion source, private setup requirements and task-permission
 recovery guidance are in [voice bridge source](chant-bridge-source.md).
+
+## LAN devices and color-coded pages
+
+Home adds LAN devices before Cindy while retaining Wi-Fi scan first, QR second and Cindy last. After connecting Wi-Fi, open the page to discover peers in the background. Up/Down switches device cards, OK rescans, and holding OK or double-Up returns Home. Cards show IP, MAC and best-effort NetBIOS/mDNS machine names. Unsupported or unanswered name requests remain explicitly unknown; vendor labels are not substituted for hostnames. Results stay in volatile memory and are neither uploaded nor written to network settings.
+
+Up to 16 peers are displayed with a limit indication. Networks larger than /24 are bounded to the device's /24 slice plus its gateway. Disconnection or address changes abort probing; client isolation, sleeping peers or absent ARP responses can prevent discovery. This is not a complete asset inventory. Leaving cancels subsequent probes.
+
+The redesigned dark home uses a colored selection card and a separate NFC hint. Colors distinguish Wi-Fi blue, QR orange, chants gold, weather sky blue, setup green, volume pink, peers teal and Cindy violet. Rounded content cards unify the pages. Nearby Wi-Fi results paginate four per page with Up/Down to avoid clipping eight rows. Existing audio, provisioning, QR and voice functions remain.
+
+Hardware acceptance remains necessary for isolated networks, network-change cancellation, returned names, card layout, continuous music and memory pressure during voice use. Host tests and builds do not prove hardware behavior.

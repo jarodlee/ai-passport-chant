@@ -2,6 +2,7 @@
  * Provisioning is explicit, temporarily open, AP-interface-only, and expires in 10 min.
  * Music/audio and LVGL are never accessed by the network service. */
 #include "chant_network.h"
+#include "chant_lan.h"
 #if __has_include("chant_wifi_local.h")
 #include "chant_wifi_local.h"
 #else
@@ -95,7 +96,7 @@ static void on_wifi(void *arg, esp_event_base_t base, int32_t id, void *data) {
     (void)arg;
     bool changed = false, up = false;
     esp_ip4_addr_t ip = {0};
-    if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) changed = true;
+    if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) { changed = true; chant_lan_cancel(); }
     if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         changed = up = true; ip = ((ip_event_got_ip_t *)data)->ip_info.ip;
     }

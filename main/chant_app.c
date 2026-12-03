@@ -5,6 +5,8 @@
 #include "chant_qr_image.h"
 #include "chant_playlist.h"
 #include "chant_network.h"
+#include "chant_lan.h"
+#include "lwip/inet.h"
 #include "chant_storage.h"
 #include "chant_settings.h"
 #include "chant_services_model.h"
@@ -31,10 +33,12 @@ static QueueHandle_t commands, snapshots;
 typedef struct { bsp_btn_t button; bsp_btn_ev_t event; } key_event_t;
 static QueueHandle_t keys;
 static lv_obj_t *heading, *body, *hint, *battery_label, *menu_label, *reply_canvas, *top_label, *qr_image, *wifi_icon;
+static lv_obj_t *feature_card, *accent_bar, *nfc_hint, *lan_panel, *lan_fields[4];
 static unsigned shown_reply_serial;
 static bool canvas_ready;
 static uint8_t initial_voice_volume = 80;
 static chant_navigation_t navigation;
+static chant_lan_state_t lan;
 /* Fixed strings from all app modules are included by the generator and runtime probe. */
 #include "chant_font_inventory.h"
 
@@ -55,6 +59,9 @@ static lv_obj_t *label(lv_obj_t *parent, const char *text, int y, const lv_font_
     lv_label_set_text(obj,text);
     lv_obj_align(obj,LV_ALIGN_TOP_MID,0,y);
     return obj;
+}
+static void update_label(lv_obj_t *obj,const char *text) {
+    if(strcmp(lv_label_get_text(obj),text))lv_label_set_text(obj,text);
 }
 static bool check_font(const lv_font_t *font, const char *p) {
     while (*p) {
@@ -94,13 +101,30 @@ static void draw_wifi_icon(lv_event_t *event) {
 }
 static void build_screen(void) {
     lv_obj_t *screen=lv_obj_create(NULL);
-    lv_obj_set_style_bg_color(screen,lv_color_hex(0x162A26),0);
+    lv_obj_set_style_bg_color(screen,lv_color_hex(0x0E1524),0);
+    feature_card=lv_obj_create(screen);
+    lv_obj_set_pos(feature_card,8,86); lv_obj_set_size(feature_card,224,184);
+    lv_obj_set_style_radius(feature_card,16,0);
+    lv_obj_set_style_bg_color(feature_card,lv_color_hex(0x1A273D),0);
+    lv_obj_set_style_border_width(feature_card,1,0);
+    lv_obj_remove_flag(feature_card,LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_pad_all(feature_card,0,0);
+    lan_panel=lv_obj_create(feature_card);lv_obj_remove_style_all(lan_panel);
+    lv_obj_set_size(lan_panel,222,182);lv_obj_remove_flag(lan_panel,LV_OBJ_FLAG_SCROLLABLE);
+    const int rows[]={5,38,75,110};
+    for(unsigned i=0;i<4;i++){lan_fields[i]=label(lan_panel,"",rows[i],&chant_font_18);lv_obj_set_width(lan_fields[i],204);}
+    lv_label_set_long_mode(lan_fields[1],LV_LABEL_LONG_SCROLL_CIRCULAR);
+    lv_obj_add_flag(lan_panel,LV_OBJ_FLAG_HIDDEN);
+    accent_bar=lv_obj_create(screen); lv_obj_remove_style_all(accent_bar);
+    lv_obj_set_pos(accent_bar,14,43);lv_obj_set_size(accent_bar,38,4);
+    lv_obj_set_style_radius(accent_bar,2,0);lv_obj_set_style_bg_opa(accent_bar,LV_OPA_COVER,0);
     lv_obj_remove_flag(screen,LV_OBJ_FLAG_SCROLLABLE);
     top_label=lv_label_create(screen);
     lv_obj_set_style_text_font(top_label,&chant_font_18,0);
     lv_obj_set_style_text_color(top_label,lv_color_hex(0xEFE6D2),0);
     lv_obj_set_style_text_align(top_label,LV_TEXT_ALIGN_LEFT,0);
     lv_obj_set_width(top_label,168);
+    lv_obj_set_style_text_line_space(top_label,-4,0);
     lv_label_set_long_mode(top_label,LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(top_label,8,4);
     lv_obj_add_flag(top_label,LV_OBJ_FLAG_HIDDEN);
@@ -132,7 +156,8 @@ static void build_screen(void) {
         lv_obj_align(qr_image,LV_ALIGN_TOP_MID,0,48+(224-qr->header.h)/2);
     }
     lv_obj_add_flag(qr_image,LV_OBJ_FLAG_HIDDEN);
-    hint=label(screen,"上下选择 确定进入",276,&chant_font_18);
+    nfc_hint=label(screen,"手机顶部靠近背部标签",245,&chant_font_18);
+    hint=label(screen,"上下选择 确定进入",283,&chant_font_18);
     battery_label=label(screen,"--%",8,&chant_font_18);
     lv_obj_set_width(battery_label,52);
     lv_obj_align(battery_label,LV_ALIGN_TOP_RIGHT,-8,8);
@@ -169,6 +194,7 @@ static void handle_key(key_event_t key) {
         if (key.button==BSP_BTN_UP) {
             if (chant_voice_busy()) chant_voice_cancel();
             chant_page_t before=navigation.page;
+            chant_lan_cancel();
             (void)chant_navigate(&navigation,KEY_BACK);
             if (before==PAGE_CINDY) chant_voice_clear_reply();
         }
@@ -179,6 +205,7 @@ static void handle_key(key_event_t key) {
         if (key.button==BSP_BTN_UP && key.event==BSP_BTN_CLICK) {
             /* Leaving during a reply stops playback instead of trapping the user. */
             if (chant_voice_busy()) chant_voice_cancel();
+            chant_lan_cancel();
             (void)chant_navigate(&navigation,KEY_BACK); chant_voice_clear_reply();
         }
         return;
@@ -186,6 +213,14 @@ static void handle_key(key_event_t key) {
     if (key.event==BSP_BTN_PRESS || key.event==BSP_BTN_RELEASE) return;
     if (key.event==BSP_BTN_LONG && key.button!=BSP_BTN_OK) return;
     chant_key_t input=key.event==BSP_BTN_LONG ? KEY_BACK : key.button==BSP_BTN_OK ? KEY_OK : key.button==BSP_BTN_UP ? KEY_UP : KEY_DOWN;
+    if (navigation.page==PAGE_LAN) {
+        chant_lan_snapshot(&lan);navigation.items=lan.count;
+        if(input==KEY_OK) {chant_lan_scan();return;}
+        if(input==KEY_BACK)chant_lan_cancel();
+    }
+    if(navigation.page==PAGE_WIFI_SCAN && (input==KEY_UP||input==KEY_DOWN)){navigation.selection^=1;return;}
+    bool opening_lan=navigation.page==PAGE_HOME && input==KEY_OK && strcmp(chant_home_title(navigation.selection),"局域网设备")==0;
+    if(opening_lan)chant_lan_scan();
     chant_page_t before=navigation.page;
     if (navigation.page==PAGE_WIFI_LIST) {
         chant_network_state_t network; chant_network_snapshot(&network);
@@ -200,6 +235,7 @@ static void handle_key(key_event_t key) {
         }
     }
     chant_action_t action=chant_navigate(&navigation,input);
+    if(before==PAGE_LAN && navigation.page!=PAGE_LAN)chant_lan_cancel();
     if (before==PAGE_CINDY && navigation.page!=PAGE_CINDY) chant_voice_clear_reply();
     if (navigation.page==PAGE_WIFI_LIST && before!=PAGE_WIFI_LIST) {
         chant_network_state_t network; chant_network_snapshot(&network);
@@ -231,7 +267,7 @@ static void render(const chant_model_t *audio, const chant_network_state_t *net,
     char top_buf[64];
     switch (navigation.page) {
         case PAGE_HOME: {
-            snprintf(text,sizeof(text),"%s\n%s\n%s\n手机顶部靠近背部标签",weather,
+            snprintf(text,sizeof(text),"%s\n%s\n%s",weather,
                 chant_tracks[audio->track].title,playing);
             snprintf(menu_text,sizeof(menu_text),"▶ %s ◀",chant_home_title(selection));
             menu=menu_text;
@@ -246,7 +282,7 @@ static void render(const chant_model_t *audio, const chant_network_state_t *net,
         }
         case PAGE_MUSIC:
             title="佛音曲库";
-            snprintf(text,sizeof(text),"%s 大悲咒\n%s 观音菩萨圣号\n%s 消灾吉祥神咒\n%s 心经\n%s 心经长版\n\n%s %s",
+            snprintf(text,sizeof(text),"%s 大悲咒\n%s 观音菩萨圣号\n%s 消灾吉祥神咒\n%s 心经\n%s 心经长版\n%s %s",
                 selection==0?">":" ",selection==1?">":" ",selection==2?">":" ",selection==3?">":" ",
                 selection==4?">":" ",selection==5?">":" ", audio->sequence ? "顺序循环" : "单曲循环");
             break;
@@ -285,7 +321,7 @@ static void render(const chant_model_t *audio, const chant_network_state_t *net,
                     if (net->ip[0]) snprintf(head,sizeof(head),"已连 %s\n%s",ssid,net->ip);
                     else snprintf(head,sizeof(head),"已连 %s",ssid);
                 } else snprintf(head,sizeof(head),"%s",net_text(net->status));
-                snprintf(text,sizeof(text),"%s\n\n%s 手机配网\n%s 选择已存网络\n%s 扫描周边网络\n%s %s",
+                snprintf(text,sizeof(text),"%s\n%s 手机配网\n%s 选择已存网络\n%s 扫描周边网络\n%s %s",
                     head, selection==0?">":" ", selection==1?">":" ", selection==2?">":" ", selection==3?">":" ",
                     confirm_forget?"再按确定清除":"忘记已存网络");
                 footer = net->save_error ? "保存失败 请重试" : "仅支持2.4G 长按返回";
@@ -300,13 +336,13 @@ static void render(const chant_model_t *audio, const chant_network_state_t *net,
             else {
                 size_t used=0; text[0]=0;
                 unsigned shown=net->scan_count<CHANT_SCAN_MAX?net->scan_count:CHANT_SCAN_MAX;
-                for (unsigned i=0;i<shown && used<sizeof(text)-40;i++) {
+                for (unsigned i=(selection%2)*4;i<shown && i<(selection%2+1)*4 && used<sizeof(text)-40;i++) {
                     char ssid[14]; display_ssid(ssid,sizeof(ssid),net->scan[i].ssid);
                     used += (size_t)snprintf(text+used,sizeof(text)-used,"%s %d %u%s\n",ssid,
                         (int)net->scan[i].rssi,(unsigned)net->scan[i].channel,net->scan[i].secure?"*":"");
                 }
             }
-            footer="dBm 信道 *加密 确定重扫";
+            footer="上下翻页 确定重扫";
             break;
         }
         case PAGE_WIFI_LIST: {
@@ -323,6 +359,18 @@ static void render(const chant_model_t *audio, const chant_network_state_t *net,
             }
             footer="上下选择 确定连接";
             break;
+        }
+        case PAGE_LAN: {
+            title="局域网设备";
+            chant_lan_snapshot(&lan);
+            if (net->status!=NET_CONNECTED) snprintf(text,sizeof(text),"请先连接Wi-Fi\n\n仅扫描当前局域网");
+            else if(!lan.count) snprintf(text,sizeof(text),"%s\n\n进度 %u%%\n\n确定重新扫描",lan.scanning?"正在查找设备":lan.failed?"扫描失败":"未发现设备",lan.progress);
+            else {
+                const chant_lan_peer_t *p=&lan.peers[selection%lan.count];
+                struct in_addr ip={.s_addr=p->ip};char addr[16];inet_ntoa_r(ip,addr,sizeof(addr));
+                snprintf(text,sizeof(text),"设备 %u / %u  %s\n%s\nIP %s\nMAC\n%02X:%02X:%02X:%02X:%02X:%02X\n%s",selection%lan.count+1,lan.count,lan.scanning?"扫描中":lan.failed?"扫描中断":lan.limited?"部分结果":"已完成",p->name[0]?p->name:"名称未知",addr,p->mac[0],p->mac[1],p->mac[2],p->mac[3],p->mac[4],p->mac[5],lan.limited?"扫描范围或数量已限制":"名称按设备响应显示");
+            }
+            footer="上下翻页 确定重扫";break;
         }
         case PAGE_QR:
             title="二维码";
@@ -341,6 +389,29 @@ static void render(const chant_model_t *audio, const chant_network_state_t *net,
             break;
         }
     }
+    if(navigation.page==PAGE_HOME)lv_obj_remove_flag(nfc_hint,LV_OBJ_FLAG_HIDDEN);else lv_obj_add_flag(nfc_hint,LV_OBJ_FLAG_HIDDEN);
+    static const uint32_t colors[]={0x60A5FA,0xFBBF24,0xFBBF24,0x38BDF8,0x34D399,0xC4B5FD,0xF472B6,0x34D399,0x60A5FA,0xFB923C,0x2DD4BF};
+    unsigned theme=(unsigned)navigation.page;
+    if(navigation.page==PAGE_HOME){static const unsigned home_themes[]={8,9,1,3,4,6,10,5};theme=home_themes[selection%CHANT_HOME_ITEMS];}
+    lv_color_t color=lv_color_hex(colors[theme]);
+    lv_obj_set_style_text_color(heading,color,0);lv_obj_set_style_text_color(menu_label,color,0);
+    lv_obj_set_style_bg_color(accent_bar,color,0);lv_obj_set_style_border_color(feature_card,color,0);
+    lv_obj_set_height(body,180);lv_obj_set_y(body,90);
+    lv_obj_set_style_text_line_space(body,0,0);
+    lv_obj_set_style_bg_opa(menu_label,LV_OPA_COVER,0);lv_obj_set_style_bg_color(menu_label,lv_color_hex(0x243550),0);
+    lv_obj_set_style_radius(menu_label,12,0);lv_obj_set_style_pad_ver(menu_label,9,0);
+    if(navigation.page==PAGE_QR||show_reply)lv_obj_add_flag(feature_card,LV_OBJ_FLAG_HIDDEN);else lv_obj_remove_flag(feature_card,LV_OBJ_FLAG_HIDDEN);
+    bool show_lan=navigation.page==PAGE_LAN && net->status==NET_CONNECTED && lan.count>0;
+    if(show_lan){
+        const chant_lan_peer_t *p=&lan.peers[selection%lan.count];char field[80];
+        snprintf(field,sizeof(field),"%u / %u  %s",selection%lan.count+1,lan.count,lan.scanning?"扫描中":lan.failed?"扫描中断":lan.limited?"部分结果":"已完成");update_label(lan_fields[0],field);
+        update_label(lan_fields[1],p->name[0]?p->name:"名称未知");
+        struct in_addr ip={.s_addr=p->ip};char addr[16];inet_ntoa_r(ip,addr,sizeof(addr));
+        snprintf(field,sizeof(field),"IP  %s",addr);update_label(lan_fields[2],field);
+        snprintf(field,sizeof(field),"MAC\n%02X:%02X:%02X:%02X:%02X:%02X",p->mac[0],p->mac[1],p->mac[2],p->mac[3],p->mac[4],p->mac[5]);update_label(lan_fields[3],field);
+        lv_obj_set_style_text_color(lan_fields[2],color,0);lv_obj_remove_flag(lan_panel,LV_OBJ_FLAG_HIDDEN);
+
+    }else lv_obj_add_flag(lan_panel,LV_OBJ_FLAG_HIDDEN);
     /* The bitmap belongs to the Cindy page only; every other page must show the label. */
     bool show_qr=navigation.page==PAGE_QR && chant_qr_image()!=NULL;
     if (show_qr) lv_obj_remove_flag(qr_image,LV_OBJ_FLAG_HIDDEN);
@@ -353,7 +424,7 @@ static void render(const chant_model_t *audio, const chant_network_state_t *net,
     if (show_reply) {
         if (!canvas_ready || reply_serial!=shown_reply_serial) {
             lv_canvas_set_buffer(reply_canvas,(void*)reply_pixels,CHANT_REPLY_WIDTH,CHANT_REPLY_HEIGHT,LV_COLOR_FORMAT_I1);
-            lv_canvas_set_palette(reply_canvas,0,lv_color32_make(0x16,0x2A,0x26,0xFF));
+            lv_canvas_set_palette(reply_canvas,0,lv_color32_make(0x1A,0x27,0x3D,0xFF));
             lv_canvas_set_palette(reply_canvas,1,lv_color32_make(0xEF,0xE6,0xD2,0xFF));
             shown_reply_serial=reply_serial; canvas_ready=true;
             lv_obj_invalidate(reply_canvas);
@@ -362,7 +433,7 @@ static void render(const chant_model_t *audio, const chant_network_state_t *net,
         lv_obj_add_flag(body,LV_OBJ_FLAG_HIDDEN);
     } else {
         lv_obj_add_flag(reply_canvas,LV_OBJ_FLAG_HIDDEN);
-        if (show_qr) lv_obj_add_flag(body,LV_OBJ_FLAG_HIDDEN);
+        if (show_qr || show_lan) lv_obj_add_flag(body,LV_OBJ_FLAG_HIDDEN);
         else lv_obj_remove_flag(body,LV_OBJ_FLAG_HIDDEN);
     }
     if (top_text) {

@@ -4,7 +4,7 @@
 static const struct { const char *title; chant_page_t page; } home_items[CHANT_HOME_ITEMS]={
     {"扫描Wi-Fi",PAGE_WIFI_SCAN}, {"二维码",PAGE_QR}, {"佛音曲库",PAGE_MUSIC},
     {"安庆天气",PAGE_WEATHER}, {"连接Wi-Fi",PAGE_NETWORK}, {"语音音量",PAGE_VOICE_VOLUME},
-    {"Cindy对话",PAGE_CINDY}
+    {"局域网设备",PAGE_LAN}, {"Cindy对话",PAGE_CINDY}
 };
 const char *chant_home_title(unsigned selection) { return home_items[selection%CHANT_HOME_ITEMS].title; }
 chant_action_t chant_navigate(chant_navigation_t *state, chant_key_t key) {
@@ -18,6 +18,10 @@ chant_action_t chant_navigate(chant_navigation_t *state, chant_key_t key) {
         return action;
     }
     if (state->page==PAGE_QR) return action;
+    if (state->page==PAGE_LAN) {
+        if (key!=KEY_OK) { unsigned n=state->items?state->items:1; state->selection=(state->selection+n+(key==KEY_UP?-1:1))%n; }
+        return action;
+    }
     if (state->page==PAGE_WIFI_SCAN && key==KEY_OK) {
         action.network=NET_SCAN; return action;
     }

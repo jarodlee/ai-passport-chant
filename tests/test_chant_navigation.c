@@ -16,7 +16,7 @@ int main(void) {
     chant_navigate(&n,KEY_OK); assert(n.page==PAGE_CINDY);
     a=chant_navigate(&n,KEY_OK); assert(a.audio==-1 && a.network==-1);
     chant_navigate(&n,KEY_BACK);
-    chant_navigate(&n,KEY_UP); chant_navigate(&n,KEY_UP);
+    chant_navigate(&n,KEY_UP); chant_navigate(&n,KEY_UP); chant_navigate(&n,KEY_UP);
     chant_navigate(&n,KEY_OK); assert(n.page==PAGE_VOICE_VOLUME);
     a=chant_navigate(&n,KEY_UP); assert(a.audio==CHANT_VOICE_UP);
     a=chant_navigate(&n,KEY_DOWN); assert(a.audio==CHANT_VOICE_DOWN);
@@ -61,7 +61,7 @@ int main(void) {
     a=chant_navigate(&n,KEY_OK); assert(a.network==NET_SCAN);
     /* Every home item remains reachable, and both ends wrap correctly. */
     const chant_page_t expected[]={PAGE_WIFI_SCAN,PAGE_QR,PAGE_MUSIC,PAGE_WEATHER,
-        PAGE_NETWORK,PAGE_VOICE_VOLUME,PAGE_CINDY};
+        PAGE_NETWORK,PAGE_VOICE_VOLUME,PAGE_LAN,PAGE_CINDY};
     for(unsigned i=0;i<CHANT_HOME_ITEMS;i++) {
         n=(chant_navigation_t){0};
         for(unsigned j=0;j<i;j++) chant_navigate(&n,KEY_DOWN);
@@ -73,5 +73,9 @@ int main(void) {
     n=(chant_navigation_t){0};
     for(unsigned i=0;i<CHANT_HOME_ITEMS;i++) chant_navigate(&n,KEY_DOWN);
     assert(n.selection==0);
+    n=(chant_navigation_t){.page=PAGE_LAN,.items=3};
+    chant_navigate(&n,KEY_UP); assert(n.selection==2);
+    chant_navigate(&n,KEY_DOWN); assert(n.selection==0);
+    chant_navigate(&n,KEY_OK); assert(n.page==PAGE_LAN);
     puts("Chant page navigation and forget confirmation: PASS");
 }

@@ -40,6 +40,8 @@ run_static_checks() {
     "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Imain \
         tests/test_chant_navigation.c main/chant_navigation.c -o "${test_dir}/test_chant_navigation"
     "${test_dir}/test_chant_navigation"
+    "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Imain tests/test_chant_lan_model.c main/chant_lan_model.c -o "${test_dir}/test_chant_lan_model"
+    "${test_dir}/test_chant_lan_model"
     PYTHONDONTWRITEBYTECODE=1 python3 tests/test_chant_assets.py
     PYTHONDONTWRITEBYTECODE=1 python3 tests/test_chant_voice_codec.py
     "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Imain \
