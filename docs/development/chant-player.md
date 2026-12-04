@@ -283,3 +283,5 @@ Home and selection lists now display numbered entries. In Scan Wi-Fi, Up/Down se
 For NFC access, the passive tag must first be written on a phone with the URL http://192.168.4.1. Only after joining the device hotspot can the phone use the NFC notification to open the password form. Firmware cannot rewrite this passive tag or force an iPhone to join the hotspot or open a page. Rewriting replaces the tag's previous website URL; no tag was rewritten by this firmware.
 
 The separate `node tests/test_chant_portal.cjs` check covers safe selected-SSID assignment, password focus, form submission and feedback. It requires Node.js.
+
+Wi-Fi scan names use eight distinct high-contrast colors within each result set, consistent across pagination. Selection keeps its marker and adds a subtle highlight; signal/channel details stay neutral. Separate labels display SSIDs literally, including any `#` characters, without color-markup interpretation.

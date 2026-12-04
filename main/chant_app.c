@@ -33,7 +33,7 @@ static QueueHandle_t commands, snapshots;
 typedef struct { bsp_btn_t button; bsp_btn_ev_t event; } key_event_t;
 static QueueHandle_t keys;
 static lv_obj_t *heading, *body, *hint, *battery_label, *menu_label, *reply_canvas, *top_label, *qr_image, *wifi_icon;
-static lv_obj_t *feature_card, *accent_bar, *nfc_hint, *lan_panel, *lan_fields[4];
+static lv_obj_t *feature_card, *accent_bar, *nfc_hint, *lan_panel, *lan_fields[4], *scan_panel, *scan_names[3], *scan_details[3];
 static unsigned shown_reply_serial;
 static bool canvas_ready;
 static uint8_t initial_voice_volume = 80;
@@ -115,6 +115,16 @@ static void build_screen(void) {
     for(unsigned i=0;i<4;i++){lan_fields[i]=label(lan_panel,"",rows[i],&chant_font_18);lv_obj_set_width(lan_fields[i],204);}
     lv_label_set_long_mode(lan_fields[1],LV_LABEL_LONG_SCROLL_CIRCULAR);
     lv_obj_add_flag(lan_panel,LV_OBJ_FLAG_HIDDEN);
+    scan_panel=lv_obj_create(feature_card);lv_obj_remove_style_all(scan_panel);
+    lv_obj_set_size(scan_panel,222,182);lv_obj_remove_flag(scan_panel,LV_OBJ_FLAG_SCROLLABLE);
+    for(unsigned i=0;i<3;i++){
+        scan_names[i]=label(scan_panel,"",4+(int)i*58,&chant_font_18);
+        scan_details[i]=label(scan_panel,"",30+(int)i*58,&chant_font_18);
+        lv_obj_set_width(scan_names[i],204);lv_obj_set_width(scan_details[i],204);
+        lv_obj_set_style_radius(scan_names[i],6,0);
+        lv_obj_set_style_text_color(scan_details[i],lv_color_hex(0xA9B8CF),0);
+    }
+    lv_obj_add_flag(scan_panel,LV_OBJ_FLAG_HIDDEN);
     accent_bar=lv_obj_create(screen); lv_obj_remove_style_all(accent_bar);
     lv_obj_set_pos(accent_bar,14,43);lv_obj_set_size(accent_bar,38,4);
     lv_obj_set_style_radius(accent_bar,2,0);lv_obj_set_style_bg_opa(accent_bar,LV_OPA_COVER,0);
@@ -422,6 +432,26 @@ static void render(const chant_model_t *audio, const chant_network_state_t *net,
         lv_obj_set_style_text_color(lan_fields[2],color,0);lv_obj_remove_flag(lan_panel,LV_OBJ_FLAG_HIDDEN);
 
     }else lv_obj_add_flag(lan_panel,LV_OBJ_FLAG_HIDDEN);
+    /* Separate labels keep SSID characters literal: no inline recolor markup. */
+    bool show_scan=navigation.page==PAGE_WIFI_SCAN && !net->scanning && !net->scan_error && net->scan_count;
+    if(show_scan){
+        static const uint32_t palette[CHANT_SCAN_MAX]={0x60A5FA,0xFBBF24,0x34D399,0xC4B5FD,0xF472B6,0x67E8F9,0xFB923C,0xBEF264};
+        unsigned first=(selection/3)*3;
+        for(unsigned row=0;row<3;row++){
+            unsigned i=first+row;char name[64]="",detail[64]="";
+            lv_color_t tint=lv_color_hex(i<net->scan_count?palette[i%CHANT_SCAN_MAX]:0xEFE6D2);
+            if(i<net->scan_count){
+                char ssid[11];display_ssid(ssid,sizeof(ssid),net->scan[i].ssid);
+                snprintf(name,sizeof(name),"%s%u. %s",i==selection?">":" ",i+1,ssid[0]?ssid:"隐藏网络");
+                snprintf(detail,sizeof(detail),"%d dBm  CH%u%s",(int)net->scan[i].rssi,(unsigned)net->scan[i].channel,net->scan[i].secure?" *":"");
+            }else if(i==net->scan_count)snprintf(name,sizeof(name),"%s%u. 重新扫描",i==selection?">":" ",i+1);
+            update_label(scan_names[row],name);update_label(scan_details[row],detail);
+            lv_obj_set_style_text_color(scan_names[row],tint,0);
+            lv_obj_set_style_bg_color(scan_names[row],tint,0);
+            lv_obj_set_style_bg_opa(scan_names[row],i==selection?LV_OPA_20:LV_OPA_TRANSP,0);
+        }
+        lv_obj_remove_flag(scan_panel,LV_OBJ_FLAG_HIDDEN);
+    }else lv_obj_add_flag(scan_panel,LV_OBJ_FLAG_HIDDEN);
     /* The bitmap belongs to the Cindy page only; every other page must show the label. */
     bool show_qr=navigation.page==PAGE_QR && chant_qr_image()!=NULL;
     if (show_qr) lv_obj_remove_flag(qr_image,LV_OBJ_FLAG_HIDDEN);
@@ -443,7 +473,7 @@ static void render(const chant_model_t *audio, const chant_network_state_t *net,
         lv_obj_add_flag(body,LV_OBJ_FLAG_HIDDEN);
     } else {
         lv_obj_add_flag(reply_canvas,LV_OBJ_FLAG_HIDDEN);
-        if (show_qr || show_lan) lv_obj_add_flag(body,LV_OBJ_FLAG_HIDDEN);
+        if (show_qr || show_lan || show_scan) lv_obj_add_flag(body,LV_OBJ_FLAG_HIDDEN);
         else lv_obj_remove_flag(body,LV_OBJ_FLAG_HIDDEN);
     }
     if (top_text) {
