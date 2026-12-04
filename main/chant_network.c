@@ -86,11 +86,27 @@ void chant_network_snapshot(chant_network_state_t *state) {
 }
 bool chant_network_command(chant_net_command_t command) {
     request_t request = {.command=command};
-    return events && xQueueSend(events, &request, 0) == pdTRUE;
+    if(command==NET_SCAN && state_lock){
+        xSemaphoreTake(state_lock,portMAX_DELAY);
+        if(view.scanning){xSemaphoreGive(state_lock);return true;}
+        view.scanning=true;view.scan_error=false;xSemaphoreGive(state_lock);
+    }
+    bool queued=events && xQueueSend(events,&request,0)==pdTRUE;
+    if(!queued && command==NET_SCAN && state_lock){xSemaphoreTake(state_lock,portMAX_DELAY);view.scanning=false;xSemaphoreGive(state_lock);}
+    return queued;
 }
 bool chant_network_connect_profile(uint8_t index) {
     request_t request = {.command=NET_CONNECT_PROFILE, .profile=index};
     return events && xQueueSend(events, &request, 0) == pdTRUE;
+}
+bool chant_network_choose_scan(uint8_t index) {
+    if(!state_lock || !events)return false;
+    request_t request={.command=NET_SELECT_SCAN};
+    xSemaphoreTake(state_lock,portMAX_DELAY);
+    bool valid=!view.scanning && index<view.scan_count;
+    if(valid)snprintf(request.ssid,sizeof(request.ssid),"%s",view.scan[index].ssid);
+    xSemaphoreGive(state_lock);
+    return valid && xQueueSend(events,&request,0)==pdTRUE;
 }
 static void on_wifi(void *arg, esp_event_base_t base, int32_t id, void *data) {
     (void)arg;
@@ -162,6 +178,7 @@ static const char portal[] =
 "<p>&#x63D0;&#x4EA4;&#x540E;&#x8BF7;&#x770B;&#x8BBE;&#x5907;&#x5C4F;&#x5E55;&#x786E;&#x8BA4;&#x8FDE;&#x63A5;&#x7ED3;&#x679C;&#xFF0C;&#x624B;&#x673A;&#x53EF;&#x5207;&#x56DE;&#x539F;&#x7F51;&#x7EDC;&#x3002;"
 "</p>"
 "<script>f.onsubmit=async e=>{e.preventDefault();let b=f.querySelector('button');b.disabled=true;r.textContent='\\u6B63\\u5728\\u63D0\\u4EA4\\u2026';try{let x=await fetch('/configure',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ssid:s.value,password:p.value})});let t=await x.text();r.textContent=x.ok?t:x.status===400?'\\u63D0\\u4EA4\\u5931\\u8D25\\uFF0C\\u8BF7\\u68C0\\u67E5\\u7F51\\u7EDC\\u540D\\u53CA\\u5BC6\\u7801':x.status===503?'\\u8BBE\\u5907\\u5FD9\\uFF0C\\u8BF7\\u7A0D\\u540E\\u91CD\\u8BD5':'\\u63D0\\u4EA4\\u5931\\u8D25\\uFF0C\\u8BF7\\u7A0D\\u540E\\u91CD\\u8BD5'}catch(e){r.textContent='\\u63D0\\u4EA4\\u5931\\u8D25\\uFF0C\\u8BF7\\u4FDD\\u6301\\u8FDE\\u63A5\\u8BBE\\u5907\\u70ED\\u70B9\\u540E\\u91CD\\u8BD5'}b.disabled=false}"
+";fetch('/selected',{cache:'no-store'}).then(x=>{if(!x.ok)throw Error('unavailable');return x.json()}).then(x=>{if(typeof x.ssid==='string'){document.getElementById('s').value=x.ssid;if(x.ssid)document.getElementById('p').focus()}}).catch(()=>{});"
 "</script></body></html>";
 static esp_err_t send_notice(httpd_req_t *req, const char *status, const char *html_message) {
     httpd_resp_set_status(req, status);
@@ -186,6 +203,17 @@ static esp_err_t home(httpd_req_t *req) {
     httpd_resp_set_type(req, "text/html; charset=utf-8");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     return httpd_resp_send(req, portal, HTTPD_RESP_USE_STRLEN);
+}
+static esp_err_t selected_network(httpd_req_t *req) {
+    if(!from_ap(req))return send_text(req,"403 Forbidden","Join device hotspot first");
+    char ssid[33];xSemaphoreTake(state_lock,portMAX_DELAY);
+    snprintf(ssid,sizeof(ssid),"%s",view.selected_ssid);xSemaphoreGive(state_lock);
+    cJSON *json=cJSON_CreateObject();if(!json)return ESP_ERR_NO_MEM;
+    cJSON_AddStringToObject(json,"ssid",ssid);
+    char *body=cJSON_PrintUnformatted(json);cJSON_Delete(json);
+    if(!body)return ESP_ERR_NO_MEM;
+    httpd_resp_set_type(req,"application/json; charset=utf-8");httpd_resp_set_hdr(req,"Cache-Control","no-store");
+    esp_err_t result=httpd_resp_sendstr(req,body);free(body);return result;
 }
 static esp_err_t configure(httpd_req_t *req) {
     if (!from_ap(req)) return send_notice(req, "403 Forbidden", "&#x8BF7;&#x8FDE;&#x63A5;&#x8BBE;&#x5907;&#x70ED;&#x70B9;&#x540E;&#x6253;&#x5F00;&#x914D;&#x7F51;&#x9875;");
@@ -237,9 +265,11 @@ static esp_err_t begin_provision(void) {
     http.recv_wait_timeout = 5; http.send_wait_timeout = 5;
     if (err == ESP_OK) err = httpd_start(&server, &http);
     httpd_uri_t get = {.uri="/", .method=HTTP_GET, .handler=home};
+    httpd_uri_t selected = {.uri="/selected", .method=HTTP_GET, .handler=selected_network};
     httpd_uri_t post = {.uri="/configure", .method=HTTP_POST, .handler=configure};
     if (err == ESP_OK) err = httpd_register_uri_handler(server, &get);
     if (err == ESP_OK) err = httpd_register_uri_handler(server, &post);
+    if (err == ESP_OK) err = httpd_register_uri_handler(server, &selected);
     if (err != ESP_OK) { end_provision(); return err; }
     xSemaphoreTake(state_lock, portMAX_DELAY);
     snprintf(view.ap_name, sizeof(view.ap_name), "%.23s", config.ap.ssid);
@@ -534,10 +564,17 @@ static void network_worker(void *arg) {
         request_t request;
         if (xQueueReceive(events, &request, pdMS_TO_TICKS(200)) == pdTRUE) {
             if (request.command == NET_PROVISION) {
+                xSemaphoreTake(state_lock,portMAX_DELAY);view.selected_ssid[0]=0;xSemaphoreGive(state_lock);
                 if (begin_provision() != ESP_OK) publish_status(NET_FAILED);
             } else if (request.command == NET_CANCEL_PROVISION) end_provision();
             else if (request.command == NET_REFRESH_WEATHER) { weather_at=0; ESP_LOGI(TAG, "Weather refresh requested"); }
             else if (request.command == NET_SCAN) scan_networks();
+            else if (request.command == NET_SELECT_SCAN) {
+                xSemaphoreTake(state_lock,portMAX_DELAY);
+                snprintf(view.selected_ssid,sizeof(view.selected_ssid),"%s",request.ssid);
+                xSemaphoreGive(state_lock);
+                if(begin_provision()!=ESP_OK)publish_status(NET_FAILED);
+            }
             else if (request.command == NET_CONNECT_PROFILE) {
                 if (request.profile < profiles.count) {
                     esp_wifi_disconnect(); connected=false; retries=profile_failures=0; retry_at=0;

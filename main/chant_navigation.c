@@ -22,8 +22,12 @@ chant_action_t chant_navigate(chant_navigation_t *state, chant_key_t key) {
         if (key!=KEY_OK) { unsigned n=state->items?state->items:1; state->selection=(state->selection+n+(key==KEY_UP?-1:1))%n; }
         return action;
     }
-    if (state->page==PAGE_WIFI_SCAN && key==KEY_OK) {
-        action.network=NET_SCAN; return action;
+    if (state->page==PAGE_WIFI_SCAN) {
+        unsigned count=state->items?state->items:1;
+        if(key!=KEY_OK)state->selection=(state->selection+count+(key==KEY_UP?-1:1))%count;
+        else if(state->selection<count-1){action.network=NET_SELECT_SCAN;action.profile=(int)state->selection;state->page=PAGE_NETWORK;state->selection=0;}
+        else {action.network=NET_SCAN;state->selection=0;}
+        return action;
     }
     if (state->page==PAGE_WIFI_LIST && key==KEY_OK) {
         action.network=NET_CONNECT_PROFILE; action.profile=(int)state->selection;

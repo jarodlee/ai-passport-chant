@@ -77,5 +77,10 @@ int main(void) {
     chant_navigate(&n,KEY_UP); assert(n.selection==2);
     chant_navigate(&n,KEY_DOWN); assert(n.selection==0);
     chant_navigate(&n,KEY_OK); assert(n.page==PAGE_LAN);
+    n=(chant_navigation_t){.page=PAGE_WIFI_SCAN,.items=4};
+    chant_navigate(&n,KEY_UP);assert(n.selection==3);
+    a=chant_navigate(&n,KEY_OK);assert(a.network==NET_SCAN && n.selection==0);
+    chant_navigate(&n,KEY_DOWN);a=chant_navigate(&n,KEY_OK);
+    assert(a.network==NET_SELECT_SCAN && a.profile==1 && n.page==PAGE_NETWORK && n.selection==0);
     puts("Chant page navigation and forget confirmation: PASS");
 }

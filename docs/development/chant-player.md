@@ -35,7 +35,7 @@ Cindy reply volume is stored separately and survives reboot.
   hotspot. The picker lists up to six saved SSIDs, marks the active one, and
   connects on OK; the choice is persisted. The scan page lists up to eight
   nearby APs by signal strength with SSID, dBm, channel and `*` for encryption;
-  OK rescans. SSIDs are shown as printable ASCII (other bytes become `?`)
+  Up/Down selects a network; OK opens phone provisioning with that SSID. The final row rescans. SSIDs are shown as printable ASCII (other bytes become `?`)
   because the UI font is a fixed subset. Forget requires a second OK; moving
   selection cancels confirmation.
 - Cindy: push-to-talk with spoken replies. The Mac renders each reply as a
@@ -167,7 +167,7 @@ The temporary provisioning hotspot is now open (no password), still limited to o
 
 The home order is Wi-Fi scan, QR code, music library, Anqing weather, Wi-Fi
 connection, voice volume, and Cindy conversation. The first item opens the existing
-scan page and immediately requests a scan; OK rescans. The network submenu also
+scan page and immediately requests a scan; Up/Down selects a row and OK joins through phone provisioning, while the last row rescans. The network submenu also
 retains its scan shortcut. Moving up from the first home item reaches Cindy.
 
 The scan header draws a Wi-Fi icon (three arcs and a dot) beside its scan title,
@@ -272,6 +272,14 @@ Home adds LAN devices before Cindy while retaining Wi-Fi scan first, QR second a
 
 Up to 16 peers are displayed with a limit indication. Networks larger than /24 are bounded to the device's /24 slice plus its gateway. Disconnection or address changes abort probing; client isolation, sleeping peers or absent ARP responses can prevent discovery. This is not a complete asset inventory. Leaving cancels subsequent probes.
 
-The redesigned dark home uses a colored selection card and a separate NFC hint. Colors distinguish Wi-Fi blue, QR orange, chants gold, weather sky blue, setup green, volume pink, peers teal and Cindy violet. Rounded content cards unify the pages. Nearby Wi-Fi results paginate four per page with Up/Down to avoid clipping eight rows. Existing audio, provisioning, QR and voice functions remain.
+The redesigned dark home uses a colored selection card and a separate NFC hint. Colors distinguish Wi-Fi blue, QR orange, chants gold, weather sky blue, setup green, volume pink, peers teal and Cindy violet. Rounded content cards unify the pages. Nearby Wi-Fi results paginate three entries per page, two lines each, with Up/Down selecting rows to avoid clipping. Existing audio, provisioning, QR and voice functions remain.
 
 Hardware acceptance remains necessary for isolated networks, network-change cancellation, returned names, card layout, continuous music and memory pressure during voice use. Host tests and builds do not prove hardware behavior.
+
+## Numbered menus and joining a discovered Wi-Fi network
+
+Home and selection lists now display numbered entries. In Scan Wi-Fi, Up/Down selects individual rows (three entries per page); OK on a network opens phone provisioning with its full SSID preselected. The final numbered row rescans. The phone joins the temporary open Passport-XXXX hotspot and opens http://192.168.4.1; the page safely loads the selected SSID as JSON, focuses the password field and submits through the existing AP-only interface. A hidden SSID requires manual entry. Successful network/IP acquisition remains the confirmation; incorrect credentials do not overwrite the previous saved network.
+
+For NFC access, the passive tag must first be written on a phone with the URL http://192.168.4.1. Only after joining the device hotspot can the phone use the NFC notification to open the password form. Firmware cannot rewrite this passive tag or force an iPhone to join the hotspot or open a page. Rewriting replaces the tag's previous website URL; no tag was rewritten by this firmware.
+
+The separate `node tests/test_chant_portal.cjs` check covers safe selected-SSID assignment, password focus, form submission and feedback. It requires Node.js.

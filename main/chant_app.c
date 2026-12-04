@@ -218,7 +218,12 @@ static void handle_key(key_event_t key) {
         if(input==KEY_OK) {chant_lan_scan();return;}
         if(input==KEY_BACK)chant_lan_cancel();
     }
-    if(navigation.page==PAGE_WIFI_SCAN && (input==KEY_UP||input==KEY_DOWN)){navigation.selection^=1;return;}
+    if(navigation.page==PAGE_WIFI_SCAN){
+        chant_network_state_t network;chant_network_snapshot(&network);
+        if(network.scanning && input!=KEY_BACK)return;
+        navigation.items=network.scan_count+1;
+        if(navigation.selection>=navigation.items)navigation.selection=0;
+    }
     bool opening_lan=navigation.page==PAGE_HOME && input==KEY_OK && strcmp(chant_home_title(navigation.selection),"局域网设备")==0;
     if(opening_lan)chant_lan_scan();
     chant_page_t before=navigation.page;
@@ -242,7 +247,9 @@ static void handle_key(key_event_t key) {
         navigation.selection=network.active_profile<network.profile_count?network.active_profile:0;
     }
     if (action.audio>=0) send_audio((chant_command_t)action.audio);
-    if (action.network==NET_CONNECT_PROFILE) {
+    if(action.network==NET_SELECT_SCAN){
+        if(!chant_network_choose_scan((uint8_t)action.profile)){navigation.page=PAGE_WIFI_SCAN;navigation.selection=0;}
+    } else if (action.network==NET_CONNECT_PROFILE) {
         chant_network_state_t network; chant_network_snapshot(&network);
         if (action.profile>=0 && (unsigned)action.profile<network.profile_count)
             (void)chant_network_connect_profile((uint8_t)action.profile);
@@ -269,7 +276,7 @@ static void render(const chant_model_t *audio, const chant_network_state_t *net,
         case PAGE_HOME: {
             snprintf(text,sizeof(text),"%s\n%s\n%s",weather,
                 chant_tracks[audio->track].title,playing);
-            snprintf(menu_text,sizeof(menu_text),"▶ %s ◀",chant_home_title(selection));
+            snprintf(menu_text,sizeof(menu_text),"%u. %s",selection+1,chant_home_title(selection));
             menu=menu_text;
             char ssid[15], when[24]="--";
             display_ssid(ssid,sizeof(ssid),net->ssid);
@@ -282,7 +289,7 @@ static void render(const chant_model_t *audio, const chant_network_state_t *net,
         }
         case PAGE_MUSIC:
             title="佛音曲库";
-            snprintf(text,sizeof(text),"%s 大悲咒\n%s 观音菩萨圣号\n%s 消灾吉祥神咒\n%s 心经\n%s 心经长版\n%s %s",
+            snprintf(text,sizeof(text),"%s 1. 大悲咒\n%s 2. 观音菩萨圣号\n%s 3. 消灾吉祥神咒\n%s 4. 心经\n%s 5. 心经长版\n%s 6. %s",
                 selection==0?">":" ",selection==1?">":" ",selection==2?">":" ",selection==3?">":" ",
                 selection==4?">":" ",selection==5?">":" ", audio->sequence ? "顺序循环" : "单曲循环");
             break;
@@ -314,14 +321,17 @@ static void render(const chant_model_t *audio, const chant_network_state_t *net,
         case PAGE_NETWORK: {
             title="连接Wi-Fi";
             if (net->provisioning) footer="确定关闭 长按返回";
-            if (net->provisioning) snprintf(text,sizeof(text),"手机连接设备热点\n%s\n无需密码 直接连接\n浏览器打开\nhttp://192.168.4.1\n%s",net->ap_name,net_text(net->status));
+            if (net->provisioning) {
+                char selected[11];display_ssid(selected,sizeof(selected),net->selected_ssid);
+                snprintf(text,sizeof(text),"已选 %s\n手机连接免密热点\n%s\nhttp://192.168.4.1\nNFC需先改为此网址\n填密码后点连接并保存",selected[0]?selected:"手动输入",net->ap_name);
+            }
             else {
-                char ssid[24], head[64]; display_ssid(ssid,sizeof(ssid),net->ssid);
+                char ssid[11], head[64]; display_ssid(ssid,sizeof(ssid),net->ssid);
                 if (net->status==NET_CONNECTED && ssid[0]) {
                     if (net->ip[0]) snprintf(head,sizeof(head),"已连 %s\n%s",ssid,net->ip);
                     else snprintf(head,sizeof(head),"已连 %s",ssid);
                 } else snprintf(head,sizeof(head),"%s",net_text(net->status));
-                snprintf(text,sizeof(text),"%s\n%s 手机配网\n%s 选择已存网络\n%s 扫描周边网络\n%s %s",
+                snprintf(text,sizeof(text),"%s\n%s 1. 手机配网\n%s 2. 选择已存网络\n%s 3. 扫描周边网络\n%s 4. %s",
                     head, selection==0?">":" ", selection==1?">":" ", selection==2?">":" ", selection==3?">":" ",
                     confirm_forget?"再按确定清除":"忘记已存网络");
                 footer = net->save_error ? "保存失败 请重试" : "仅支持2.4G 长按返回";
@@ -335,14 +345,14 @@ static void render(const chant_model_t *audio, const chant_network_state_t *net,
             else if (!net->scan_count) snprintf(text,sizeof(text),"未发现附近网络\n\n确定重新扫描");
             else {
                 size_t used=0; text[0]=0;
-                unsigned shown=net->scan_count<CHANT_SCAN_MAX?net->scan_count:CHANT_SCAN_MAX;
-                for (unsigned i=(selection%2)*4;i<shown && i<(selection%2+1)*4 && used<sizeof(text)-40;i++) {
-                    char ssid[14]; display_ssid(ssid,sizeof(ssid),net->scan[i].ssid);
-                    used += (size_t)snprintf(text+used,sizeof(text)-used,"%s %d %u%s\n",ssid,
-                        (int)net->scan[i].rssi,(unsigned)net->scan[i].channel,net->scan[i].secure?"*":"");
+                unsigned count=net->scan_count+1,first=(selection/3)*3;
+                for (unsigned i=first;i<count && i<first+3 && used<sizeof(text)-70;i++) {
+                    if(i==net->scan_count){used+=(size_t)snprintf(text+used,sizeof(text)-used,"%s%u. 重新扫描\n\n",i==selection?">":" ",i+1);continue;}
+                    char ssid[11];display_ssid(ssid,sizeof(ssid),net->scan[i].ssid);
+                    used+=(size_t)snprintf(text+used,sizeof(text)-used,"%s%u. %s\n   %d dBm CH%u%s\n",i==selection?">":" ",i+1,ssid[0]?ssid:"隐藏网络",(int)net->scan[i].rssi,(unsigned)net->scan[i].channel,net->scan[i].secure?"*":"");
                 }
             }
-            footer="上下翻页 确定重扫";
+            footer="上下选择 确定加入";
             break;
         }
         case PAGE_WIFI_LIST: {
@@ -352,9 +362,9 @@ static void render(const chant_model_t *audio, const chant_network_state_t *net,
             else {
                 size_t used=0; text[0]=0;
                 for (unsigned i=0;i<count && i<CHANT_WIFI_MAX_PROFILES && used<sizeof(text)-40;i++) {
-                    char ssid[20]; display_ssid(ssid,sizeof(ssid),net->profile_ssid[i]);
-                    used += (size_t)snprintf(text+used,sizeof(text)-used,"%s %s%s\n",
-                        i==selection?">":" ", ssid, i==net->active_profile?" 已连":"");
+                    char ssid[9]; display_ssid(ssid,sizeof(ssid),net->profile_ssid[i]);
+                    used += (size_t)snprintf(text+used,sizeof(text)-used,"%s %u. %s%s\n",
+                        i==selection?">":" ", i+1, ssid, i==net->active_profile?" 已连":"");
                 }
             }
             footer="上下选择 确定连接";
