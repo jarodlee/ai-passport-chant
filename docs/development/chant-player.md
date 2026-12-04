@@ -73,7 +73,7 @@ undo a permanent read-only lock on the tag.
 
 ## Phone Wi-Fi setup
 
-Open Wi-Fi → phone setup. Connect the phone to the displayed `Passport-XXXX`
+Open Wi-Fi → phone setup. Connect the phone to the displayed `Ai-Passport-lxj`
 open hotspot without a password, then manually open
 `http://192.168.4.1`. There is no captive-portal/DNS interception. Supply a
 2.4 GHz SSID (1–32 UTF-8 bytes) and either an empty password for an open network,
@@ -278,7 +278,7 @@ Hardware acceptance remains necessary for isolated networks, network-change canc
 
 ## Numbered menus and joining a discovered Wi-Fi network
 
-Home and selection lists now display numbered entries. In Scan Wi-Fi, Up/Down selects individual rows (three entries per page); OK on a network opens phone provisioning with its full SSID preselected. The final numbered row rescans. The phone joins the temporary open Passport-XXXX hotspot and opens http://192.168.4.1; the page safely loads the selected SSID as JSON, focuses the password field and submits through the existing AP-only interface. A hidden SSID requires manual entry. Successful network/IP acquisition remains the confirmation; incorrect credentials do not overwrite the previous saved network.
+Home and selection lists now display numbered entries. In Scan Wi-Fi, Up/Down selects individual rows (three entries per page); OK on a network opens phone provisioning with its full SSID preselected. The final numbered row rescans. The phone joins the temporary open Ai-Passport-lxj hotspot and opens http://192.168.4.1; the page safely loads the selected SSID as JSON, focuses the password field and submits through the existing AP-only interface. A hidden SSID requires manual entry. Successful network/IP acquisition remains the confirmation; incorrect credentials do not overwrite the previous saved network.
 
 For NFC access, the passive tag must first be written on a phone with the URL http://192.168.4.1. Only after joining the device hotspot can the phone use the NFC notification to open the password form. Firmware cannot rewrite this passive tag or force an iPhone to join the hotspot or open a page. Rewriting replaces the tag's previous website URL; no tag was rewritten by this firmware.
 

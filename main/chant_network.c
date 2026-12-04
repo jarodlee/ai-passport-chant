@@ -21,7 +21,6 @@
 #include "esp_http_client.h"
 #include "esp_crt_bundle.h"
 #include "esp_sntp.h"
-#include "esp_random.h"
 #include "esp_timer.h"
 #include "esp_log.h"
 #include "nvs.h"
@@ -253,8 +252,7 @@ static void end_provision(void) {
 static esp_err_t begin_provision(void) {
     end_provision();
     wifi_config_t config = {0};
-    uint32_t random = esp_random();
-    snprintf((char *)config.ap.ssid, sizeof(config.ap.ssid), "Passport-%04X", (unsigned)(random & 0xFFFF));
+    snprintf((char *)config.ap.ssid, sizeof(config.ap.ssid), "Ai-Passport-lxj");
     config.ap.ssid_len = strlen((char *)config.ap.ssid);
     config.ap.max_connection = 1; config.ap.channel = 1;
     config.ap.authmode = WIFI_AUTH_OPEN;
