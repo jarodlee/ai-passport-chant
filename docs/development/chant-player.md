@@ -284,4 +284,4 @@ For NFC access, the passive tag must first be written on a phone with the URL ht
 
 The separate `node tests/test_chant_portal.cjs` check covers safe selected-SSID assignment, password focus, form submission and feedback. It requires Node.js.
 
-Wi-Fi scan names use eight distinct high-contrast colors within each result set, consistent across pagination. Selection keeps its marker and adds a subtle highlight; signal/channel details stay neutral. Separate labels display SSIDs literally, including any `#` characters, without color-markup interpretation.
+Wi-Fi scan results use eight distinct colors within each result set, consistent across pagination. Each row has a solid colored side bar and a tinted card background. Selection keeps its marker and adds a brighter background and white border; names and signal/channel details use light text for contrast. Separate labels display SSIDs literally, including any `#` characters, without color-markup interpretation.

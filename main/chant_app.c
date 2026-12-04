@@ -33,7 +33,7 @@ static QueueHandle_t commands, snapshots;
 typedef struct { bsp_btn_t button; bsp_btn_ev_t event; } key_event_t;
 static QueueHandle_t keys;
 static lv_obj_t *heading, *body, *hint, *battery_label, *menu_label, *reply_canvas, *top_label, *qr_image, *wifi_icon;
-static lv_obj_t *feature_card, *accent_bar, *nfc_hint, *lan_panel, *lan_fields[4], *scan_panel, *scan_names[3], *scan_details[3];
+static lv_obj_t *feature_card, *accent_bar, *nfc_hint, *lan_panel, *lan_fields[4], *scan_panel, *scan_cards[3], *scan_bars[3], *scan_names[3], *scan_details[3];
 static unsigned shown_reply_serial;
 static bool canvas_ready;
 static uint8_t initial_voice_volume = 80;
@@ -118,11 +118,20 @@ static void build_screen(void) {
     scan_panel=lv_obj_create(feature_card);lv_obj_remove_style_all(scan_panel);
     lv_obj_set_size(scan_panel,222,182);lv_obj_remove_flag(scan_panel,LV_OBJ_FLAG_SCROLLABLE);
     for(unsigned i=0;i<3;i++){
-        scan_names[i]=label(scan_panel,"",4+(int)i*58,&chant_font_18);
-        scan_details[i]=label(scan_panel,"",30+(int)i*58,&chant_font_18);
-        lv_obj_set_width(scan_names[i],204);lv_obj_set_width(scan_details[i],204);
-        lv_obj_set_style_radius(scan_names[i],6,0);
-        lv_obj_set_style_text_color(scan_details[i],lv_color_hex(0xA9B8CF),0);
+        scan_cards[i]=lv_obj_create(scan_panel);lv_obj_remove_style_all(scan_cards[i]);
+        lv_obj_set_pos(scan_cards[i],4,4+(int)i*58);lv_obj_set_size(scan_cards[i],212,54);
+        lv_obj_set_style_radius(scan_cards[i],7,0);
+        lv_obj_set_style_border_opa(scan_cards[i],LV_OPA_COVER,0);
+        lv_obj_remove_flag(scan_cards[i],LV_OBJ_FLAG_SCROLLABLE);
+        scan_bars[i]=lv_obj_create(scan_cards[i]);lv_obj_remove_style_all(scan_bars[i]);
+        lv_obj_set_pos(scan_bars[i],3,5);lv_obj_set_size(scan_bars[i],8,44);
+        lv_obj_set_style_radius(scan_bars[i],3,0);
+        lv_obj_set_style_bg_opa(scan_bars[i],LV_OPA_COVER,0);
+        scan_names[i]=label(scan_cards[i],"",1,&chant_font_18);
+        scan_details[i]=label(scan_cards[i],"",27,&chant_font_18);
+        lv_obj_set_width(scan_names[i],186);lv_obj_set_width(scan_details[i],186);
+        lv_obj_set_pos(scan_names[i],16,1);lv_obj_set_pos(scan_details[i],16,27);
+        lv_obj_set_style_text_color(scan_details[i],lv_color_hex(0xCAD4E4),0);
     }
     lv_obj_add_flag(scan_panel,LV_OBJ_FLAG_HIDDEN);
     accent_bar=lv_obj_create(screen); lv_obj_remove_style_all(accent_bar);
@@ -446,9 +455,13 @@ static void render(const chant_model_t *audio, const chant_network_state_t *net,
                 snprintf(detail,sizeof(detail),"%d dBm  CH%u%s",(int)net->scan[i].rssi,(unsigned)net->scan[i].channel,net->scan[i].secure?" *":"");
             }else if(i==net->scan_count)snprintf(name,sizeof(name),"%s%u. 重新扫描",i==selection?">":" ",i+1);
             update_label(scan_names[row],name);update_label(scan_details[row],detail);
-            lv_obj_set_style_text_color(scan_names[row],tint,0);
-            lv_obj_set_style_bg_color(scan_names[row],tint,0);
-            lv_obj_set_style_bg_opa(scan_names[row],i==selection?LV_OPA_20:LV_OPA_TRANSP,0);
+            if(i<=net->scan_count)lv_obj_remove_flag(scan_cards[row],LV_OBJ_FLAG_HIDDEN);
+            else lv_obj_add_flag(scan_cards[row],LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_style_bg_color(scan_bars[row],tint,0);
+            lv_obj_set_style_bg_color(scan_cards[row],tint,0);
+            lv_obj_set_style_bg_opa(scan_cards[row],i==selection?LV_OPA_40:LV_OPA_20,0);
+            lv_obj_set_style_border_width(scan_cards[row],i==selection?2:1,0);
+            lv_obj_set_style_border_color(scan_cards[row],i==selection?lv_color_hex(0xFFFFFF):tint,0);
         }
         lv_obj_remove_flag(scan_panel,LV_OBJ_FLAG_HIDDEN);
     }else lv_obj_add_flag(scan_panel,LV_OBJ_FLAG_HIDDEN);
