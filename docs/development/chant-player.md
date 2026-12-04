@@ -165,8 +165,8 @@ The temporary provisioning hotspot is now open (no password), still limited to o
 
 ## Offline QR display and home shortcuts
 
-The home order is Wi-Fi scan, QR code, music library, Anqing weather, Wi-Fi
-connection, voice volume, and Cindy conversation. The first item opens the existing
+The numbered home order is: 1. Wi-Fi scan, 2. LAN devices, 3. Anqing weather,
+4. QR code, 5. music library, 6. Wi-Fi connection, 7. voice volume, and 8. Cindy conversation. The first item opens the existing
 scan page and immediately requests a scan; Up/Down selects a row and OK joins through phone provisioning, while the last row rescans. The network submenu also
 retains its scan shortcut. Moving up from the first home item reaches Cindy.
 

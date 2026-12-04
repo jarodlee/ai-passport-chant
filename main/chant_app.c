@@ -421,7 +421,7 @@ static void render(const chant_model_t *audio, const chant_network_state_t *net,
     if(navigation.page==PAGE_HOME)lv_obj_remove_flag(nfc_hint,LV_OBJ_FLAG_HIDDEN);else lv_obj_add_flag(nfc_hint,LV_OBJ_FLAG_HIDDEN);
     static const uint32_t colors[]={0x60A5FA,0xFBBF24,0xFBBF24,0x38BDF8,0x34D399,0xC4B5FD,0xF472B6,0x34D399,0x60A5FA,0xFB923C,0x2DD4BF};
     unsigned theme=(unsigned)navigation.page;
-    if(navigation.page==PAGE_HOME){static const unsigned home_themes[]={8,9,1,3,4,6,10,5};theme=home_themes[selection%CHANT_HOME_ITEMS];}
+    if(navigation.page==PAGE_HOME){static const unsigned home_themes[]={8,10,3,9,1,4,6,5};theme=home_themes[selection%CHANT_HOME_ITEMS];}
     lv_color_t color=lv_color_hex(colors[theme]);
     lv_obj_set_style_text_color(heading,color,0);lv_obj_set_style_text_color(menu_label,color,0);
     lv_obj_set_style_bg_color(accent_bar,color,0);lv_obj_set_style_border_color(feature_card,color,0);
